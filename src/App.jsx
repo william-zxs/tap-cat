@@ -4,10 +4,13 @@ const MIN_SPEED = 120
 const MAX_SPEED = 900
 const MIN_SIZE = 32
 const MAX_SIZE = 140
+const HIT_PADDING = 18
 const BALL_VARIANTS = [
   { value: 'basketball', label: '篮球' },
   { value: 'tennis', label: '网球' },
   { value: 'furry', label: '毛茸茸的球' },
+  { value: 'bird', label: '小鸟' },
+  { value: 'yarn', label: '毛线球' },
 ]
 
 function createRandomDirection() {
@@ -22,13 +25,45 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
+function createBurstPieces(total = 10) {
+  return Array.from({ length: total }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / total
+    const distance = 36 + Math.random() * 38
+    const rotation = -28 + Math.random() * 56
+
+    return {
+      id: `${index}-${Math.round(distance)}`,
+      dx: Math.cos(angle) * distance,
+      dy: Math.sin(angle) * distance,
+      rotation,
+      scale: 0.75 + Math.random() * 0.55,
+    }
+  })
+}
+
+function createRandomPosition(width, height, size) {
+  const radius = size / 2
+  const minX = radius
+  const minY = radius
+  const maxX = Math.max(radius, width - radius)
+  const maxY = Math.max(radius, height - radius)
+
+  return {
+    x: minX + Math.random() * Math.max(0, maxX - minX),
+    y: minY + Math.random() * Math.max(0, maxY - minY),
+  }
+}
+
 function BallStage({ speed, size, variant }) {
   const stageRef = useRef(null)
   const animationRef = useRef(0)
   const lastTimeRef = useRef(0)
+  const respawnTimeoutRef = useRef(0)
   const directionRef = useRef(createRandomDirection())
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
   const [position, setPosition] = useState({ x: 0, y: 0 })
+  const [isBurst, setIsBurst] = useState(false)
+  const [burstPieces, setBurstPieces] = useState([])
 
   useEffect(() => {
     const element = stageRef.current
@@ -54,6 +89,10 @@ function BallStage({ speed, size, variant }) {
   }, [])
 
   useEffect(() => {
+    if (isBurst) {
+      return
+    }
+
     if (!stageSize.width || !stageSize.height) {
       return
     }
@@ -75,9 +114,13 @@ function BallStage({ speed, size, variant }) {
         y: clamp(current.y, radius, maxY),
       }
     })
-  }, [size, stageSize.height, stageSize.width])
+  }, [isBurst, size, stageSize.height, stageSize.width])
 
   useEffect(() => {
+    if (isBurst) {
+      return undefined
+    }
+
     if (!stageSize.width || !stageSize.height) {
       return undefined
     }
@@ -132,19 +175,85 @@ function BallStage({ speed, size, variant }) {
       window.cancelAnimationFrame(animationRef.current)
       lastTimeRef.current = 0
     }
-  }, [size, speed, stageSize.height, stageSize.width])
+  }, [isBurst, size, speed, stageSize.height, stageSize.width])
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(respawnTimeoutRef.current)
+    }
+  }, [])
+
+  const handleBurst = () => {
+    if (isBurst || !stageSize.width || !stageSize.height) {
+      return
+    }
+
+    setIsBurst(true)
+    setBurstPieces(createBurstPieces())
+    window.cancelAnimationFrame(animationRef.current)
+    lastTimeRef.current = 0
+
+    respawnTimeoutRef.current = window.setTimeout(() => {
+      directionRef.current = createRandomDirection()
+      setPosition(createRandomPosition(stageSize.width, stageSize.height, size))
+      setBurstPieces([])
+      setIsBurst(false)
+    }, 5000)
+  }
+
+  const handleStagePointerDown = (event) => {
+    if (isBurst || !stageRef.current) {
+      return
+    }
+
+    const rect = stageRef.current.getBoundingClientRect()
+    const pointerX = event.clientX - rect.left
+    const pointerY = event.clientY - rect.top
+    const hitRadius = size / 2 + HIT_PADDING
+    const distance = Math.hypot(pointerX - position.x, pointerY - position.y)
+
+    if (distance <= hitRadius) {
+      handleBurst()
+    }
+  }
 
   return (
-    <div className="stage" ref={stageRef}>
-      <div
-        className={`ball ball--${variant}`}
-        data-variant={variant}
-        style={{
-          width: `${size}px`,
-          height: `${size}px`,
-          transform: `translate(${position.x - size / 2}px, ${position.y - size / 2}px)`,
-        }}
-      />
+    <div className="stage" ref={stageRef} onPointerDown={handleStagePointerDown}>
+      {!isBurst ? (
+        <div
+          className={`ball ball--${variant}`}
+          data-variant={variant}
+          style={{
+            width: `${size}px`,
+            height: `${size}px`,
+            transform: `translate(${position.x - size / 2}px, ${position.y - size / 2}px)`,
+          }}
+        />
+      ) : null}
+
+      {isBurst ? (
+        <div
+          className="burst-cloud"
+          style={{
+            width: `${size}px`,
+            height: `${size}px`,
+            transform: `translate(${position.x - size / 2}px, ${position.y - size / 2}px)`,
+          }}
+        >
+          {burstPieces.map((piece) => (
+            <span
+              key={piece.id}
+              className={`burst-piece burst-piece--${variant}`}
+              style={{
+                '--dx': `${piece.dx}px`,
+                '--dy': `${piece.dy}px`,
+                '--rotation': `${piece.rotation}deg`,
+                '--scale': piece.scale,
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
