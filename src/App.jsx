@@ -54,11 +54,58 @@ function createRandomPosition(width, height, size) {
   }
 }
 
+function playBirdChirp(audioContext) {
+  const startAt = audioContext.currentTime + 0.01
+  const chirps = [
+    { delay: 0.0, duration: 0.09, from: 1500, to: 2350, gain: 0.08 },
+    { delay: 0.12, duration: 0.08, from: 1800, to: 2650, gain: 0.09 },
+    { delay: 0.26, duration: 0.11, from: 1650, to: 2450, gain: 0.08 },
+    { delay: 0.58, duration: 0.1, from: 1550, to: 2380, gain: 0.08 },
+    { delay: 0.73, duration: 0.09, from: 1820, to: 2720, gain: 0.1 },
+    { delay: 0.88, duration: 0.12, from: 1680, to: 2520, gain: 0.085 },
+    { delay: 1.2, duration: 0.1, from: 1620, to: 2460, gain: 0.08 },
+    { delay: 1.35, duration: 0.09, from: 1880, to: 2800, gain: 0.095 },
+    { delay: 1.5, duration: 0.12, from: 1720, to: 2580, gain: 0.085 },
+    { delay: 1.78, duration: 0.16, from: 1450, to: 2200, gain: 0.075 },
+  ]
+
+  chirps.forEach((chirp) => {
+    const oscillator = audioContext.createOscillator()
+    const gainNode = audioContext.createGain()
+    const filter = audioContext.createBiquadFilter()
+    const chirpStart = startAt + chirp.delay
+    const chirpEnd = chirpStart + chirp.duration
+
+    oscillator.type = 'triangle'
+    oscillator.frequency.setValueAtTime(chirp.from, chirpStart)
+    oscillator.frequency.exponentialRampToValueAtTime(chirp.to, chirpEnd)
+
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(2200, chirpStart)
+    filter.Q.setValueAtTime(5, chirpStart)
+
+    gainNode.gain.setValueAtTime(0.0001, chirpStart)
+    gainNode.gain.exponentialRampToValueAtTime(
+      chirp.gain,
+      chirpStart + Math.min(0.018, chirp.duration / 3),
+    )
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, chirpEnd)
+
+    oscillator.connect(filter)
+    filter.connect(gainNode)
+    gainNode.connect(audioContext.destination)
+
+    oscillator.start(chirpStart)
+    oscillator.stop(chirpEnd)
+  })
+}
+
 function BallStage({ speed, size, variant }) {
   const stageRef = useRef(null)
   const animationRef = useRef(0)
   const lastTimeRef = useRef(0)
   const respawnTimeoutRef = useRef(0)
+  const audioContextRef = useRef(null)
   const directionRef = useRef(createRandomDirection())
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
   const [position, setPosition] = useState({ x: 0, y: 0 })
@@ -180,14 +227,36 @@ function BallStage({ speed, size, variant }) {
   useEffect(() => {
     return () => {
       window.clearTimeout(respawnTimeoutRef.current)
+      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+        audioContextRef.current.close()
+      }
     }
   }, [])
+
+  const playBurstSound = async () => {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+
+    if (!AudioContextClass) {
+      return
+    }
+
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContextClass()
+    }
+
+    if (audioContextRef.current.state === 'suspended') {
+      await audioContextRef.current.resume()
+    }
+
+    playBirdChirp(audioContextRef.current)
+  }
 
   const handleBurst = () => {
     if (isBurst || !stageSize.width || !stageSize.height) {
       return
     }
 
+    playBurstSound().catch(() => {})
     setIsBurst(true)
     setBurstPieces(createBurstPieces())
     window.cancelAnimationFrame(animationRef.current)
@@ -359,29 +428,31 @@ function App() {
               </div>
             </section>
 
-            <label className="control">
-              <span>移动速度</span>
-              <strong>{speed}px/s</strong>
-              <input
-                type="range"
-                min={MIN_SPEED}
-                max={MAX_SPEED}
-                value={speed}
-                onChange={(event) => setSpeed(Number(event.target.value))}
-              />
-            </label>
+            <div className="config-grid">
+              <label className="control">
+                <span>移动速度</span>
+                <strong>{speed}px/s</strong>
+                <input
+                  type="range"
+                  min={MIN_SPEED}
+                  max={MAX_SPEED}
+                  value={speed}
+                  onChange={(event) => setSpeed(Number(event.target.value))}
+                />
+              </label>
 
-            <label className="control">
-              <span>球体大小</span>
-              <strong>{size}px</strong>
-              <input
-                type="range"
-                min={MIN_SIZE}
-                max={MAX_SIZE}
-                value={size}
-                onChange={(event) => setSize(Number(event.target.value))}
-              />
-            </label>
+              <label className="control">
+                <span>球体大小</span>
+                <strong>{size}px</strong>
+                <input
+                  type="range"
+                  min={MIN_SIZE}
+                  max={MAX_SIZE}
+                  value={size}
+                  onChange={(event) => setSize(Number(event.target.value))}
+                />
+              </label>
+            </div>
           </section>
         </div>
       ) : null}

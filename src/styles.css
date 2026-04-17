@@ -371,7 +371,7 @@ button {
 }
 
 .config-modal {
-  width: min(420px, 100%);
+  width: min(760px, 100%);
   display: grid;
   gap: 18px;
   padding: 24px;
@@ -448,9 +448,15 @@ button {
   accent-color: #ff8c42;
 }
 
-.variant-grid {
+.config-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.variant-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -647,6 +653,10 @@ button {
   }
 
   .variant-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .config-grid {
     grid-template-columns: 1fr;
   }
 }
